@@ -85,3 +85,35 @@ def delete_post(post_id):
         return problem
     db.query("DELETE FROM posts WHERE id = %s", (post_id,))
     return jsonify(ok=True)
+
+
+def like_state(post_id):
+    rows, _ = db.query("SELECT user_id FROM likes WHERE post_id = %s", (post_id,))
+    return jsonify(count=len(rows),
+                   liked=any(r["user_id"] == session.get("user_id") for r in rows))
+
+
+@bp.get("/<int:post_id>/likes")
+def get_likes(post_id):
+    return like_state(post_id)
+
+
+@bp.post("/<int:post_id>/likes")
+@login_required
+def like(post_id):
+    if not find(post_id):
+        return error("Post not found.", 404)
+    try:
+        db.query("INSERT INTO likes (post_id, user_id) VALUES (%s, %s)",
+                 (post_id, session["user_id"]))
+    except db.Duplicate:
+        pass  # already liked: one like per person
+    return like_state(post_id)
+
+
+@bp.delete("/<int:post_id>/likes")
+@login_required
+def unlike(post_id):
+    db.query("DELETE FROM likes WHERE post_id = %s AND user_id = %s",
+             (post_id, session["user_id"]))
+    return like_state(post_id)

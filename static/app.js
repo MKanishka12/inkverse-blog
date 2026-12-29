@@ -135,8 +135,8 @@ const prose = content => content.split(/\n\s*\n/).map(block => block.startsWith(
   ? `<blockquote>${esc(block.slice(1).trim())}</blockquote>` : `<p>${esc(block)}</p>`).join('');
 
 async function reader(id) {
-  const [{ post }, { comments }, { posts }] = await Promise.all(
-    [api('/posts/' + id), api(`/posts/${id}/comments`), api('/posts')]);
+  const [{ post }, { comments }, { posts }, likes] = await Promise.all(
+    [api('/posts/' + id), api(`/posts/${id}/comments`), api('/posts'), api(`/posts/${id}/likes`)]);
   const owns = item => user && item.user_id === user.id;
   const others = posts.filter(p => p.id !== post.id);
   others.sort((a, b) => (b.category === post.category) - (a.category === post.category));
@@ -144,6 +144,7 @@ async function reader(id) {
   view.innerHTML = `<article class="article"><span class="tag">${esc(post.category)}</span>
     <h1>${esc(post.title)}</h1>${meta(post)}${image(post, 'cover')}
     <div class="prose">${prose(post.content)}</div>
+    <p><button id="like" type="button"></button></p>
     ${owns(post) ? `<p class="row"><a class="button ghost" href="#/edit/${post.id}">Edit</a><button class="danger" id="del">Delete</button></p>` : ''}
     <div class="author"><span class="avatar">${esc(post.author[0].toUpperCase())}</span>
       <div><b>${esc(post.author)}</b><br>Stories published: ${written}</div></div>
@@ -153,6 +154,18 @@ async function reader(id) {
     ${user ? `<form><textarea name="content" rows="3" maxlength="1000" aria-label="Comment" placeholder="Add your voice" required></textarea>
       <button>Post comment</button></form>` : '<p><a href="#/login">Log in</a> to join the conversation.</p>'}</article>
     ${others.length ? `<h2>Read next</h2><div class="grid">${others.slice(0, 3).map(card).join('')}</div>` : ''}`;
+  const likeButton = view.querySelector('#like');
+  let state = likes;
+  const drawLike = () => {
+    likeButton.textContent = `${state.liked ? '♥ Liked' : '♡ Like'} (${state.count})`;
+    likeButton.className = state.liked ? '' : 'ghost';
+    likeButton.setAttribute('aria-pressed', state.liked);
+  };
+  drawLike();
+  likeButton.onclick = () => user ? run(async () => {
+    state = await api(`/posts/${id}/likes`, state.liked ? 'DELETE' : 'POST');
+    drawLike();
+  }) : go('#/login');
   if (user) onSubmit(async data => { await api(`/posts/${id}/comments`, 'POST', data); await render(); });
   const del = view.querySelector('#del');
   if (del) del.onclick = () => confirm('Delete this post?') &&
